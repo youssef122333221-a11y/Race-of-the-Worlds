@@ -25,6 +25,7 @@ object GameNative {
     @JvmStatic external fun triggerRoll()
     @JvmStatic external fun getTelemetry(): FloatArray
     @JvmStatic external fun getMinimapPositions(): FloatArray
+    @JvmStatic external fun setRemotePlayers(data: FloatArray)
 
     /** Detects supported Vulkan (1.1–1.4) and OpenGL ES (3.0–3.2) levels for real runtime fallback reporting. */
     fun detectGraphicsApi(context: Context): String {

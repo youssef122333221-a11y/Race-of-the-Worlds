@@ -12,9 +12,10 @@ import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
 data class RoomState(val code: String, val hostUid: String, val cityId: Int, val stageId: Int, val playerCount: Int)
+data class RemotePlayerState(val uid: String, val nickname: String, val x: Float, val y: Float, val z: Float, val yaw: Float, val birdId: Int)
 
 class MultiplayerClient(
-    private val firebaseProjectId: String = "",
+    private val firebaseProjectId: String = "race-of-the-worlds",
     private val firebaseDatabaseId: String = "(default)"
 ) {
     private val http = OkHttpClient.Builder()
@@ -43,12 +44,9 @@ class MultiplayerClient(
         }
     }
 
-    /** Creates a real multiplayer room document in Firestore when project ID is configured. */
+    /** Creates a real multiplayer room document in Firestore. */
     suspend fun createRoom(code: String, hostUid: String, cityId: Int, stageId: Int, maxPlayers: Int): Result<RoomState> =
         withContext(Dispatchers.IO) {
-            if (firebaseProjectId.isBlank()) {
-                return@withContext Result.failure(IllegalStateException("اربط معرف مشروع Firebase أولاً من الإعدادات السحابية"))
-            }
             try {
                 val url = "https://firestore.googleapis.com/v1/projects/$firebaseProjectId/databases/$firebaseDatabaseId/documents/rooms?documentId=$code"
                 val body = JSONObject().put("fields", JSONObject()
@@ -71,9 +69,6 @@ class MultiplayerClient(
     /** Joins an existing multiplayer room by code in Firestore. */
     suspend fun joinRoom(code: String, playerUid: String, nickname: String): Result<RoomState> =
         withContext(Dispatchers.IO) {
-            if (firebaseProjectId.isBlank()) {
-                return@withContext Result.failure(IllegalStateException("اربط معرف مشروع Firebase أولاً من الإعدادات السحابية"))
-            }
             try {
                 val base = "https://firestore.googleapis.com/v1/projects/$firebaseProjectId/databases/$firebaseDatabaseId/documents/rooms/$code"
                 val getReq = Request.Builder().url(base).get().build()
@@ -84,20 +79,62 @@ class MultiplayerClient(
                     val hostUid = fields.optJSONObject("hostUid")?.optString("stringValue") ?: ""
                     val cityId = fields.optJSONObject("cityId")?.optInt("integerValue", 2) ?: 2
                     val stageId = fields.optJSONObject("stageId")?.optInt("integerValue", 0) ?: 0
-                    // Register player inside subcollection
-                    val pUrl = "$base/players/$playerUid"
-                    val pBody = JSONObject().put("fields", JSONObject()
-                        .put("nickname", JSONObject().put("stringValue", nickname))
-                        .put("x", JSONObject().put("doubleValue", 0.0))
-                        .put("y", JSONObject().put("doubleValue", 45.0))
-                        .put("z", JSONObject().put("doubleValue", 0.0))
-                    )
-                    http.newCall(Request.Builder().url(pUrl).patch(pBody.toString().toRequestBody(jsonType)).build()).execute().close()
+                    pushPlayerState(code, playerUid, nickname, 0f, 45f, 0f, 0f, 0)
                     Result.success(RoomState(code, hostUid, cityId, stageId, 2))
                 }
             } catch (e: Exception) {
                 Result.failure(e)
             }
+        }
+
+    /** Pushes the local player's live 3D transform to Firestore room subcollection. */
+    suspend fun pushPlayerState(
+        code: String, uid: String, nickname: String,
+        x: Float, y: Float, z: Float, yaw: Float, birdId: Int
+    ) = withContext(Dispatchers.IO) {
+        try {
+            val url = "https://firestore.googleapis.com/v1/projects/$firebaseProjectId/databases/$firebaseDatabaseId/documents/rooms/$code/players/$uid"
+            val body = JSONObject().put("fields", JSONObject()
+                .put("nickname", JSONObject().put("stringValue", nickname))
+                .put("x", JSONObject().put("doubleValue", x.toDouble()))
+                .put("y", JSONObject().put("doubleValue", y.toDouble()))
+                .put("z", JSONObject().put("doubleValue", z.toDouble()))
+                .put("yaw", JSONObject().put("doubleValue", yaw.toDouble()))
+                .put("birdId", JSONObject().put("integerValue", birdId))
+            )
+            http.newCall(Request.Builder().url(url).patch(body.toString().toRequestBody(jsonType)).build()).execute().close()
+        } catch (_: Exception) {}
+    }
+
+    /** Fetches all other players in the room for live 3D bird rendering & minimap arrows. */
+    suspend fun fetchRoomPlayers(code: String, myUid: String): List<RemotePlayerState> =
+        withContext(Dispatchers.IO) {
+            val out = mutableListOf<RemotePlayerState>()
+            try {
+                val url = "https://firestore.googleapis.com/v1/projects/$firebaseProjectId/databases/$firebaseDatabaseId/documents/rooms/$code/players"
+                http.newCall(Request.Builder().url(url).get().build()).execute().use { resp ->
+                    if (!resp.isSuccessful) return@withContext out
+                    val docs = JSONObject(resp.body?.string() ?: "{}").optJSONArray("documents") ?: return@withContext out
+                    for (i in 0 until docs.length()) {
+                        val doc = docs.optJSONObject(i) ?: continue
+                        val uid = doc.optString("name", "").substringAfterLast("/")
+                        if (uid.isBlank() || uid == myUid) continue
+                        val f = doc.optJSONObject("fields") ?: continue
+                        out.add(
+                            RemotePlayerState(
+                                uid = uid,
+                                nickname = f.optJSONObject("nickname")?.optString("stringValue") ?: "Pilot",
+                                x = f.optJSONObject("x")?.optDouble("doubleValue", 0.0)?.toFloat() ?: 0f,
+                                y = f.optJSONObject("y")?.optDouble("doubleValue", 45.0)?.toFloat() ?: 45f,
+                                z = f.optJSONObject("z")?.optDouble("doubleValue", 0.0)?.toFloat() ?: 0f,
+                                yaw = f.optJSONObject("yaw")?.optDouble("doubleValue", 0.0)?.toFloat() ?: 0f,
+                                birdId = f.optJSONObject("birdId")?.optInt("integerValue", 0) ?: 0
+                            )
+                        )
+                    }
+                }
+            } catch (_: Exception) {}
+            out
         }
 
     /** Checks nickname uniqueness against Firestore /usernames/{lowerName} before claiming it. */
@@ -106,7 +143,6 @@ class MultiplayerClient(
         if (!clean.matches(Regex("^[a-z0-9_]{3,20}$"))) {
             return@withContext Result.failure(IllegalArgumentException("الاسم يجب أن يكون 3–20 حرف إنجليزي/أرقام"))
         }
-        if (firebaseProjectId.isBlank()) return@withContext Result.success(true)
         try {
             val url = "https://firestore.googleapis.com/v1/projects/$firebaseProjectId/databases/$firebaseDatabaseId/documents/usernames/$clean"
             http.newCall(Request.Builder().url(url).get().build()).execute().use { resp ->

@@ -44,6 +44,7 @@ class MainActivity : ComponentActivity() {
             var activeStage by remember { mutableIntStateOf(0) }
             var activeDiff by remember { mutableIntStateOf(1) }
             var activeCpus by remember { mutableIntStateOf(6) }
+            var activeRoomCode by remember { mutableStateOf<String?>(null) }
             var telemetry by remember { mutableStateOf(FloatArray(12)) }
             var aiMini by remember { mutableStateOf(FloatArray(1)) }
             var raceFinishShown by remember { mutableStateOf(false) }
@@ -75,6 +76,30 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
+            // Live Firestore multiplayer sync (~3 Hz) when inside an online room
+            LaunchedEffect(screen, activeRoomCode, paused) {
+                val room = activeRoomCode ?: return@LaunchedEffect
+                while (screen == "race" && !paused && activeRoomCode == room) {
+                    val t = GameNative.getTelemetry()
+                    mpClient.pushPlayerState(
+                        room, profile.customUid, profile.nickname,
+                        t.getOrElse(9) { 0f }, t.getOrElse(1) { 45f }, t.getOrElse(10) { 0f },
+                        t.getOrElse(11) { 0f }, profile.birdId
+                    )
+                    val remotes = mpClient.fetchRoomPlayers(room, profile.customUid)
+                    val packed = FloatArray(remotes.size * 5)
+                    remotes.forEachIndexed { i, rp ->
+                        packed[i * 5 + 0] = rp.x
+                        packed[i * 5 + 1] = rp.y
+                        packed[i * 5 + 2] = rp.z
+                        packed[i * 5 + 3] = rp.yaw
+                        packed[i * 5 + 4] = rp.birdId.toFloat()
+                    }
+                    GameNative.setRemotePlayers(packed)
+                    delay(350)
+                }
+            }
+
             val dir = if (profile.lang.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
             CompositionLocalProvider(LocalLayoutDirection provides dir) {
                 Box(modifier = Modifier.fillMaxSize()) {
@@ -98,8 +123,10 @@ class MainActivity : ComponentActivity() {
                     when (screen) {
                         "menu" -> MainMenuOverlay(
                             profile = profile,
-                            onPlay = { screen = "play" },
+                            onPlay = { activeRoomCode = null; GameNative.setRemotePlayers(FloatArray(0)); screen = "play" },
                             onCustomize = {
+                                activeRoomCode = null
+                                GameNative.setRemotePlayers(FloatArray(0))
                                 GameNative.setMode(1) // 360° turntable ONLY in Customization!
                                 screen = "customize"
                             },
@@ -171,14 +198,30 @@ class MainActivity : ComponentActivity() {
                             onHostRoom = { code ->
                                 lifecycleScope.launch {
                                     mpClient.createRoom(code, profile.customUid, activeCity, activeStage, 10)
-                                        .onSuccess { Toast.makeText(this@MainActivity, "تم إنشاء الغرفة $code", Toast.LENGTH_SHORT).show() }
+                                        .onSuccess { rs ->
+                                            activeRoomCode = rs.code
+                                            activeCpus = 0
+                                            raceFinishShown = false; paused = false
+                                            GameNative.configureRace(rs.cityId, rs.stageId, activeDiff, 0)
+                                            GameNative.setMode(2)
+                                            screen = "race"
+                                            Toast.makeText(this@MainActivity, "غرفة أونلاين جاهزة: ${rs.code}", Toast.LENGTH_SHORT).show()
+                                        }
                                         .onFailure { Toast.makeText(this@MainActivity, it.message, Toast.LENGTH_LONG).show() }
                                 }
                             },
                             onJoinRoom = { code ->
                                 lifecycleScope.launch {
                                     mpClient.joinRoom(code, profile.customUid, profile.nickname)
-                                        .onSuccess { Toast.makeText(this@MainActivity, "تم الانضمام للغرفة $code", Toast.LENGTH_SHORT).show() }
+                                        .onSuccess { rs ->
+                                            activeRoomCode = rs.code
+                                            activeCity = rs.cityId; activeStage = rs.stageId; activeCpus = 0
+                                            raceFinishShown = false; paused = false
+                                            GameNative.configureRace(rs.cityId, rs.stageId, activeDiff, 0)
+                                            GameNative.setMode(2)
+                                            screen = "race"
+                                            Toast.makeText(this@MainActivity, "انضممت للغرفة: ${rs.code}", Toast.LENGTH_SHORT).show()
+                                        }
                                         .onFailure { Toast.makeText(this@MainActivity, it.message, Toast.LENGTH_LONG).show() }
                                 }
                             }
@@ -204,7 +247,7 @@ class MainActivity : ComponentActivity() {
                                     onDismissRequest = { paused = false },
                                     title = { Text("إيقاف مؤقت") },
                                     confirmButton = { Button(onClick = { paused = false }) { Text("استكمال") } },
-                                    dismissButton = { Button(onClick = { paused = false; GameNative.setMode(0); screen = "menu" }) { Text("القائمة الرئيسية") } }
+                                    dismissButton = { Button(onClick = { paused = false; activeRoomCode = null; GameNative.setRemotePlayers(FloatArray(0)); GameNative.setMode(0); screen = "menu" }) { Text("القائمة الرئيسية") } }
                                 )
                             }
                             if (raceFinishShown) {
@@ -222,6 +265,8 @@ class MainActivity : ComponentActivity() {
                                     dismissButton = {
                                         Button(onClick = {
                                             raceFinishShown = false
+                                            activeRoomCode = null
+                                            GameNative.setRemotePlayers(FloatArray(0))
                                             GameNative.setMode(0)
                                             screen = "menu"
                                         }) { Text("القائمة الرئيسية") }

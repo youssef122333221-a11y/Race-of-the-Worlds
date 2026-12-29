@@ -1,0 +1,3 @@
+/home/antigravity/Race-of-the-Worlds/android/app/.cxx/RelWithDebInfo/kw2e451n/arm64-v8a/CMakeFiles/rotwnative.dir
+/home/antigravity/Race-of-the-Worlds/android/app/.cxx/RelWithDebInfo/kw2e451n/arm64-v8a/CMakeFiles/edit_cache.dir
+/home/antigravity/Race-of-the-Worlds/android/app/.cxx/RelWithDebInfo/kw2e451n/arm64-v8a/CMakeFiles/rebuild_cache.dir

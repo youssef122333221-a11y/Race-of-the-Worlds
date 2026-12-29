@@ -191,6 +191,12 @@ struct AIRacer {
     Color3 tint;
 };
 
+struct RemotePlayer {
+    Vec3 pos;
+    float yaw;
+    int birdId;
+};
+
 struct EngineState {
     bool glReady = false;
     int width = 1, height = 1;
@@ -246,6 +252,7 @@ struct EngineState {
     std::vector<Gate> gates;
     std::vector<PowerUp> powerUps;
     std::vector<AIRacer> ai;
+    std::vector<RemotePlayer> remotes;
     std::vector<Vec3> buildings;
     std::vector<Vec3> buildingScales;
 };
@@ -857,6 +864,13 @@ void renderFrame() {
         Mat4 am = Mat4::mul(Mat4::translate(r.pos.x, r.pos.y, r.pos.z), Mat4::rotY(r.yaw));
         drawBird(vp, am, r.birdId, 0, 0, 0, g.timeSec * 7.0f + r.weavePhase, 0.3f);
     }
+
+    // Live Multiplayer Remote Players (synced via Firebase Firestore rooms)
+    for (const auto& rp : g.remotes) {
+        Mat4 rm = Mat4::mul(Mat4::translate(rp.pos.x, rp.pos.y, rp.pos.z), Mat4::rotY(rp.yaw));
+        drawBird(vp, rm, rp.birdId, 0, 3, 0, g.timeSec * 8.2f, 0.7f);
+        drawMesh(g.ringVao, g.ringCount, vp, Mat4::mul(Mat4::translate(rp.pos.x, rp.pos.y + 2.8f, rp.pos.z), Mat4::mul(Mat4::rotX(kPi * 0.5f), Mat4::scale(1.6f, 1.6f, 1.6f))), {0.22f, 0.74f, 0.97f}, 0.85f);
+    }
 }
 
 } // namespace
@@ -953,6 +967,19 @@ JNIEXPORT jfloatArray JNICALL Java_com_raceoftheworlds_game_GameNative_getMinima
     jfloatArray arr = env->NewFloatArray((jsize)out.size());
     env->SetFloatArrayRegion(arr, 0, (jsize)out.size(), out.data());
     return arr;
+}
+
+JNIEXPORT void JNICALL Java_com_raceoftheworlds_game_GameNative_setRemotePlayers(JNIEnv* env, jclass, jfloatArray data) {
+    if (!data) { g.remotes.clear(); return; }
+    jsize len = env->GetArrayLength(data);
+    int n = len / 5;
+    std::vector<float> buf(len);
+    env->GetFloatArrayRegion(data, 0, len, buf.data());
+    g.remotes.clear();
+    g.remotes.reserve(n);
+    for (int i = 0; i < n; ++i) {
+        g.remotes.push_back({{buf[i * 5 + 0], buf[i * 5 + 1], buf[i * 5 + 2]}, buf[i * 5 + 3], (int)buf[i * 5 + 4]});
+    }
 }
 
 } // extern "C"
