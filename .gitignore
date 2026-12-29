@@ -1,0 +1,26 @@
+# Secrets & Signing Keys (NEVER commit to GitHub!)
+android/keystore/
+android/keystore.properties
+*.jks
+*.keystore
+*.p12
+*.pepk
+google-services.json
+firebase-adminsdk*.json
+service-account*.json
+.env
+.env.*
+
+# Gradle / Android Build Artifacts
+android/.gradle/
+android/local.properties
+android/**/build/
+android/.cxx/
+android/.externalNativeBuild/
+*.apk
+*.aab
+*.iml
+.idea/
+.DS_Store
+__pycache__/
+*.log

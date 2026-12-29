@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Race of the Worlds</string>
+    <string name="games_app_id">000000000000</string>
+    <string name="default_web_client_id"></string>
+</resources>

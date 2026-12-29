@@ -1,0 +1,99 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    // Player profiles: authenticated users can read public fields, only owner writes own profile
+    match /users/{userId} {
+      allow read: if isSignedIn();
+      allow create: if isOwner(userId)
+        && request.resource.data.keys().hasAll(['nickname', 'customUid', 'coins', 'lvl', 'races', 'wins', 'losses'])
+        && request.resource.data.coins >= 0
+        && request.resource.data.coins <= 500
+        && request.resource.data.lvl >= 1
+        && request.resource.data.lvl <= 50
+        && request.resource.data.nickname is string
+        && request.resource.data.nickname.size() >= 3
+        && request.resource.data.nickname.size() <= 20;
+      allow update: if isOwner(userId)
+        && request.resource.data.customUid == resource.data.customUid
+        && request.resource.data.lvl >= 1
+        && request.resource.data.lvl <= 50
+        // Prevent client-side coin hacking: single client update cannot add more than 25 coins (race win reward)
+        && request.resource.data.coins <= resource.data.coins + 25;
+      allow delete: if false;
+    }
+
+    // Unique nickname reservation (prevents duplicate nicknames atomically)
+    match /usernames/{lowerName} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn()
+        && request.resource.data.uid == request.auth.uid
+        && lowerName.matches('^[a-z0-9_]{3,20}$');
+      allow update, delete: if false;
+    }
+
+    // Unique custom UID index (prevents duplicate ROT-XXXX-XXXX IDs)
+    match /customUids/{code} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn()
+        && request.resource.data.uid == request.auth.uid
+        && code.matches('^ROT-[A-Z0-9]{4}-[A-Z0-9]{4}$');
+      allow update, delete: if false;
+    }
+
+    // Friend requests (only sender creates, sender or receiver reads/updates status)
+    match /friendRequests/{reqId} {
+      allow read: if isSignedIn() && (resource.data.fromUid == request.auth.uid || resource.data.toUid == request.auth.uid);
+      allow create: if isSignedIn()
+        && request.resource.data.fromUid == request.auth.uid
+        && request.resource.data.toUid != request.auth.uid
+        && request.resource.data.status == 'pending';
+      allow update: if isSignedIn()
+        && resource.data.toUid == request.auth.uid
+        && request.resource.data.status in ['accepted', 'declined'];
+      allow delete: if isSignedIn() && (resource.data.fromUid == request.auth.uid || resource.data.toUid == request.auth.uid);
+    }
+
+    // Promo codes: NEVER readable by clients! Only server/Cloud Function or admin SDK mutates/validates.
+    match /promoCodes/{codeHash} {
+      allow read, write: if false;
+    }
+
+    // Redemption records: written only by server/Cloud Function (one-time per user per generation)
+    match /promoRedemptions/{recordId} {
+      allow read: if isSignedIn() && resource.data.uid == request.auth.uid;
+      allow write: if false;
+    }
+
+    // Multiplayer rooms (Host/Join live state)
+    match /rooms/{roomCode} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn()
+        && request.resource.data.hostUid == request.auth.uid
+        && roomCode.matches('^[A-Z0-9]{4,6}$')
+        && request.resource.data.maxPlayers <= 10;
+      allow update: if isSignedIn();
+      allow delete: if isSignedIn() && resource.data.hostUid == request.auth.uid;
+
+      match /players/{playerUid} {
+        allow read: if isSignedIn();
+        allow write: if isOwner(playerUid);
+      }
+    }
+
+    // Leaderboards (verified scores)
+    match /leaderboards/{entryId} {
+      allow read: if isSignedIn();
+      allow create, update: if isSignedIn()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.timeSec > 10.0;
+      allow delete: if false;
+    }
+  }
+}
