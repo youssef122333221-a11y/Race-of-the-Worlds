@@ -19,9 +19,9 @@ import com.raceoftheworlds.game.net.MultiplayerClient
 import com.raceoftheworlds.game.security.SecurityGuard
 
 /**
- * Hosts the FULL high-fidelity 3D Race of the Worlds engine offline inside Android
- * (102k-tri Giza FBX with 129 frustum-culled chunks + District 16 Mirror Tower +
- *  SubD + PBR + Feather Groom + IK + Rayleigh + Emission + Volumetric + ACES),
+ * Hosts the FULL high-fidelity 3D Race of the Worlds Giza Plateau engine offline inside Android
+ * (102k-tri grounded Giza FBX with 129 frustum-culled chunks + sculpted Feather Groom falcon +
+ *  AI racers + minimap + PBR + Rayleigh + Volumetric + ACES),
  * backed by RSA-4096 signature verification and Google Play Games Services v2.
  */
 class MainActivity : ComponentActivity() {
@@ -64,7 +64,7 @@ class MainActivity : ComponentActivity() {
                     request: WebResourceRequest
                 ): WebResourceResponse? = assetLoader.shouldInterceptRequest(request.url)
             }
-            loadUrl("https://appassets.androidplatform.net/assets/web/giza_plateau.html")
+            loadUrl("https://appassets.androidplatform.net/assets/web/index.html")
         }
         webView = wv
         setContentView(wv)
