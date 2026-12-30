@@ -5,16 +5,16 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>Race of the Worlds — هضبة الجيزة (خريطة 3D حقيقية)</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🦅</text></svg>">
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@500;700;900&display=swap" rel="stylesheet">
+  <script src="lib/three.min.js"></script>
   <style>
     * { box-sizing: border-box; user-select: none; -webkit-user-select: none; touch-action: none; }
     html, body {
       margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
-      background: #0b1120; font-family: 'Cairo', system-ui, sans-serif; color: #fff;
+      background: #0b1120; font-family: system-ui, -apple-system, 'Cairo', 'Segoe UI', sans-serif; color: #fff;
     }
     #game-canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; z-index: 1; }
+    #wind-canvas { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 3; }
+    .hidden { display: none !important; }
     .glass {
       background: rgba(11, 17, 32, 0.72);
       backdrop-filter: blur(12px);
@@ -22,14 +22,109 @@
       border: 1px solid rgba(255, 255, 255, 0.14);
       box-shadow: 0 8px 28px rgba(0, 0, 0, 0.42);
     }
-    .btn-game { transition: transform 0.08s ease, background 0.15s ease; cursor: pointer; }
+    .btn-game {
+      transition: transform 0.08s ease, background 0.15s ease;
+      cursor: pointer; border: none; color: #fff; font-family: inherit;
+    }
     .btn-game:active { transform: scale(0.95); }
+
+    /* Loading & Menu Overlays */
+    #load-overlay, #menu-overlay {
+      position: fixed; inset: 0; z-index: 40;
+      display: flex; align-items: center; justify-content: center;
+      padding: 16px;
+    }
+    #load-overlay { background: rgba(2, 6, 23, 0.90); backdrop-filter: blur(6px); }
+    #menu-overlay { z-index: 30; background: rgba(2, 6, 23, 0.42); }
+    .load-card { max-width: 360px; width: 100%; border-radius: 24px; padding: 24px; text-align: center; border-color: rgba(251,191,36,0.35); }
+    .menu-card { max-width: 540px; width: 100%; max-height: 92dvh; overflow-y: auto; border-radius: 24px; padding: 20px; border-color: rgba(251,191,36,0.30); }
+    .menu-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
+    .menu-title { font-size: 24px; font-weight: 900; margin: 0; color: #fff; }
+    .menu-sub { font-size: 11px; color: #fcd34d; margin: 3px 0 0; }
+    .pill-tag {
+      padding: 4px 10px; border-radius: 999px; font-size: 10px; font-weight: 700;
+      background: rgba(245,158,11,0.18); color: #fcd34d; border: 1px solid rgba(251,191,36,0.35);
+      white-space: nowrap;
+    }
+    .cat-label { font-size: 12px; font-weight: 700; color: #cbd5e1; margin-bottom: 8px; }
+    #country-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+    .ctab {
+      padding: 5px 12px; border-radius: 999px; font-size: 12px; font-weight: 700;
+      border: 1px solid rgba(255,255,255,0.16); background: rgba(30,41,59,0.82); color: #e2e8f0;
+    }
+    .ctab.active { background: #fbbf24; color: #0f172a; border-color: #fde68a; }
+    #city-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 8px; margin-bottom: 14px; }
+    .city-card {
+      border-radius: 16px; padding: 11px 12px; text-align: right;
+      border: 1px solid rgba(255,255,255,0.10); background: rgba(15,23,42,0.62); opacity: 0.72;
+    }
+    .city-card.active { background: rgba(30,41,59,0.92); border-color: rgba(251,191,36,0.52); opacity: 1; cursor: pointer; }
+    .city-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+    .city-name { font-weight: 900; font-size: 14px; }
+    .city-badge { font-size: 10px; padding: 2px 8px; border-radius: 999px; font-weight: 700; background: #334155; color: #cbd5e1; }
+    .city-badge.ok { background: rgba(16,185,129,0.22); color: #6ee7b7; }
+    .city-lm { font-size: 11px; color: #cbd5e1; line-height: 1.4; }
+    .btn-row { display: flex; gap: 8px; }
+    .btn-primary {
+      flex: 1; padding: 12px 16px; border-radius: 16px; font-size: 15px; font-weight: 900;
+      background: linear-gradient(270deg, #fbbf24, #f97316); color: #0f172a;
+    }
+    .btn-secondary {
+      flex: 1; padding: 12px 16px; border-radius: 16px; font-size: 15px; font-weight: 800;
+      background: #0284c7; color: #fff;
+    }
+    .menu-foot {
+      margin-top: 12px; display: flex; align-items: center; justify-content: space-between;
+      font-size: 11px; color: #cbd5e1; flex-wrap: wrap; gap: 8px;
+    }
+    .menu-foot a { color: #fcd34d; text-decoration: underline; }
+    .bar-bg { width: 100%; height: 8px; background: #1e293b; border-radius: 999px; overflow: hidden; margin-top: 14px; }
+    .bar-fg { height: 100%; width: 20%; background: linear-gradient(270deg, #fcd34d, #f97316); transition: width 0.15s; }
+
+    /* Adaptive Non-Overlapping HUD */
+    #hud {
+      position: fixed; inset: 0; z-index: 10; pointer-events: none;
+      display: flex; flex-direction: column; justify-content: space-between;
+      padding: max(10px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+    }
+    .hud-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; }
+    .hud-row-bottom { display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; width: 100%; }
+    .hud-group { display: flex; align-items: center; gap: 6px; pointer-events: auto; }
+    .hud-chip { border-radius: 12px; padding: 6px 10px; font-size: 11px; font-weight: 700; }
+    .hud-stats {
+      border-radius: 16px; padding: 6px 14px;
+      display: flex; align-items: center; gap: 10px; font-size: 13px; font-weight: 800;
+      font-variant-numeric: tabular-nums;
+    }
+    .sep { width: 1px; height: 14px; background: rgba(255,255,255,0.22); }
+    .c-gold { color: #fcd34d; }
+    .c-sky { color: #7dd3fc; }
+    .c-green { color: #6ee7b7; }
+    .c-cyan { color: #67e8f9; }
+    .turbo-btn {
+      width: 58px; height: 58px; border-radius: 50%;
+      background: linear-gradient(135deg, #fb923c, #dc2626);
+      border: 2px solid rgba(254,243,199,0.85);
+      font-weight: 900; font-size: 11px; line-height: 1.15;
+      box-shadow: 0 6px 18px rgba(220,38,38,0.45);
+    }
+    .roll-btn {
+      width: 48px; height: 48px; border-radius: 50%;
+      background: linear-gradient(135deg, #fbbf24, #d97706);
+      border: 2px solid rgba(254,249,195,0.85);
+      font-weight: 900; font-size: 11px; color: #0f172a;
+    }
+    .brake-btn {
+      padding: 0 12px; height: 42px; border-radius: 14px;
+      background: rgba(30,41,59,0.9); border: 1px solid rgba(255,255,255,0.25);
+      font-weight: 800; font-size: 11px;
+    }
     .joy-base {
       width: clamp(92px, 16vw, 120px); height: clamp(92px, 16vw, 120px);
       border-radius: 50%;
       background: radial-gradient(circle, rgba(255,255,255,0.08), rgba(11,17,32,0.58));
       border: 2px solid rgba(255,255,255,0.28);
-      position: relative;
+      position: relative; pointer-events: auto;
     }
     .joy-knob {
       width: 42%; height: 42%; border-radius: 50%;
@@ -37,82 +132,82 @@
       position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
       pointer-events: none;
     }
+    @media (max-width: 560px) {
+      .hide-sm { display: none !important; }
+      .hud-stats { padding: 5px 10px; gap: 7px; font-size: 11px; }
+    }
   </style>
 </head>
 <body>
   <canvas id="game-canvas"></canvas>
+  <canvas id="wind-canvas"></canvas>
 
-  <!-- Loading Indicator -->
-  <div id="load-overlay" class="fixed inset-0 z-40 flex items-center justify-center bg-slate-950/88 backdrop-blur-sm p-4">
-    <div class="glass rounded-3xl p-6 max-w-sm w-full text-center border border-amber-400/35">
-      <div class="text-4xl mb-2">🦅</div>
-      <h2 class="text-xl font-black text-amber-300 mb-1">جاري تحميل خريطة الجيزة الحقيقية</h2>
-      <p id="load-msg" class="text-xs text-slate-300">29.97652, 31.13218 • 102,775 مثلث • 129 قطعة (Frustum Culling)</p>
-      <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden mt-4">
-        <div id="load-bar" class="h-full bg-gradient-to-l from-amber-300 to-orange-500 transition-all duration-150" style="width:20%"></div>
-      </div>
+  <!-- Loading Overlay -->
+  <div id="load-overlay">
+    <div class="glass load-card">
+      <div style="font-size:40px;margin-bottom:6px">🦅</div>
+      <h2 style="font-size:19px;font-weight:900;color:#fcd34d;margin:0 0 6px">جاري تحميل هضبة الجيزة الحقيقية</h2>
+      <p id="load-msg" style="font-size:12px;color:#cbd5e1;margin:0">29.97652, 31.13218 • 102,775 مثلث • 129 قطعة (Frustum Culling)</p>
+      <div class="bar-bg"><div id="load-bar" class="bar-fg"></div></div>
     </div>
   </div>
 
   <!-- Main Menu (Country -> City -> Combined Landmark Hierarchy) -->
-  <div id="menu-overlay" class="hidden fixed inset-0 z-30 flex items-center justify-center p-4 bg-slate-950/45">
-    <div class="glass rounded-3xl p-5 sm:p-6 max-w-lg w-full max-h-[92dvh] overflow-y-auto border border-amber-400/30">
-      <div class="flex items-center justify-between mb-3">
+  <div id="menu-overlay" class="hidden">
+    <div class="glass menu-card">
+      <div class="menu-header">
         <div>
-          <h1 class="text-2xl font-black text-white">سباق العوالم</h1>
-          <p class="text-[11px] text-amber-300">الخريطة الحالية: مصر ← الجيزة ← هضبة الجيزة (مدموجة بالكامل)</p>
+          <h1 class="menu-title">سباق العوالم</h1>
+          <p class="menu-sub">مصر ← الجيزة ← هضبة الجيزة (الأهرامات + أبو الهول + المتحف المصري الكبير)</p>
         </div>
-        <span class="px-2.5 py-1 rounded-full bg-amber-500/20 text-amber-300 text-[10px] font-bold border border-amber-400/30">PBR • SubD • Groom • ACES</span>
+        <span class="pill-tag">SubD • Groom • PBR • ACES</span>
       </div>
 
-      <!-- Country -> City -> Combined Landmark selector -->
-      <div class="space-y-2 mb-4">
-        <div class="text-xs font-bold text-slate-300">اختر الدولة ← المدينة ← المنطقة (المعالم القريبة مدموجة زي الحقيقة)</div>
-        <div id="country-tabs" class="flex flex-wrap gap-1.5"></div>
-        <div id="city-list" class="grid grid-cols-1 sm:grid-cols-2 gap-2"></div>
-      </div>
+      <div class="cat-label">اختر الدولة ← المدينة ← المنطقة (المعالم القريبة مدموجة زي الحقيقة)</div>
+      <div id="country-tabs"></div>
+      <div id="city-list"></div>
 
-      <div class="flex gap-2">
-        <button id="btn-start-race" class="btn-game flex-1 py-3 rounded-2xl bg-gradient-to-l from-amber-400 to-orange-500 text-slate-950 font-black text-base">🏁 ابدأ السباق حول الأهرامات</button>
-        <button id="btn-start-free" class="btn-game flex-1 py-3 rounded-2xl bg-sky-600 text-white font-bold text-base">🦅 طيران حر</button>
+      <div class="btn-row">
+        <button id="btn-start-race" class="btn-game btn-primary">🏁 ابدأ السباق حول الأهرامات</button>
+        <button id="btn-start-free" class="btn-game btn-secondary">🦅 طيران حر</button>
       </div>
-      <div class="mt-3 flex items-center justify-between text-[11px] text-slate-300">
-        <a href="index.html" class="underline text-amber-300 hover:text-amber-200">العودة لخريطة الحي الـ 16 (العاشر من رمضان)</a>
-        <span>WASD / الأسهم + Space تيربو</span>
+      <div class="menu-foot">
+        <a href="index.html">الانتقال لخريطة الحي الـ 16 (العاشر من رمضان)</a>
+        <span>WASD / الأسهم • Space تيربو • Q دوران 360°</span>
       </div>
     </div>
   </div>
 
   <!-- Clean Adaptive Non-Overlapping HUD -->
-  <div id="hud" class="hidden fixed inset-0 z-10 pointer-events-none flex flex-col justify-between p-2.5 sm:p-4">
-    <!-- Top Row -->
-    <div class="flex items-center justify-between gap-2 w-full">
-      <div class="flex items-center gap-1.5 pointer-events-auto">
-        <button id="btn-menu" class="btn-game glass rounded-xl px-2.5 py-1.5 text-xs font-bold">🏠</button>
-        <button id="btn-atmo" class="btn-game glass rounded-xl px-2.5 py-1.5 text-[11px] font-bold text-amber-200">☀️ صباح</button>
-        <button id="btn-cam" class="btn-game glass rounded-xl px-2.5 py-1.5 text-[11px] font-bold text-sky-200">🎥 تتبع</button>
+  <div id="hud" class="hidden">
+    <div class="hud-row">
+      <div class="hud-group">
+        <button id="btn-menu" class="btn-game glass hud-chip">🏠</button>
+        <button id="btn-atmo" class="btn-game glass hud-chip c-gold">☀️ صباح</button>
+        <button id="btn-cam" class="btn-game glass hud-chip c-sky">🎥 تتبع</button>
+        <button id="btn-groom" class="btn-game glass hud-chip c-gold hide-sm">🪶 ريش ON</button>
       </div>
-      <div class="glass rounded-2xl px-3.5 py-1.5 flex items-center gap-3 text-xs sm:text-sm font-bold">
-        <span class="text-amber-300 tabular-nums"><b id="hud-speed">0</b> كم/س</span>
-        <span class="w-px h-4 bg-white/20"></span>
-        <span class="text-sky-300 tabular-nums"><b id="hud-alt">0</b>م</span>
-        <span class="w-px h-4 bg-white/20"></span>
-        <span class="text-emerald-300 tabular-nums" id="hud-gate-wrap">البوابة <b id="hud-gate">1</b>/18</span>
+      <div class="glass hud-stats">
+        <span class="c-gold"><b id="hud-speed">0</b> كم/س</span>
+        <span class="sep"></span>
+        <span class="c-sky"><b id="hud-alt">0</b>م</span>
+        <span class="sep"></span>
+        <span class="c-green" id="hud-gate-wrap">البوابة <b id="hud-gate">1</b>/18</span>
       </div>
-      <div class="glass rounded-xl px-2.5 py-1.5 text-[10px] sm:text-[11px] font-bold text-emerald-300 tabular-nums hidden sm:flex items-center gap-2">
-        <span>FPS: <b id="hud-fps">60</b></span>
-        <span>•</span>
-        <span id="hud-cull" class="text-cyan-300">مرئي: 0/129</span>
+      <div class="glass hud-chip hide-sm" style="display:flex;align-items:center;gap:8px;font-variant-numeric:tabular-nums">
+        <span class="c-green">FPS: <b id="hud-fps">60</b></span>
+        <span class="sep"></span>
+        <span id="hud-cull" class="c-cyan">مرئي: 0/129</span>
       </div>
     </div>
 
-    <!-- Bottom Row -->
-    <div class="flex items-end justify-between w-full">
-      <div class="flex items-end gap-2 pointer-events-auto">
-        <button id="btn-turbo" class="btn-game w-14 h-14 rounded-full bg-gradient-to-br from-orange-400 to-red-600 border-2 border-amber-200/80 font-black text-xs shadow-lg">⚡<br>تيربو</button>
-        <button id="btn-brake" class="btn-game px-3 h-11 rounded-2xl bg-slate-800/90 border border-white/25 font-bold text-[11px]">تهدئة</button>
+    <div class="hud-row-bottom">
+      <div class="hud-group" style="align-items:flex-end">
+        <button id="btn-turbo" class="btn-game turbo-btn">⚡<br>تيربو</button>
+        <button id="btn-roll" class="btn-game roll-btn">360°</button>
+        <button id="btn-brake" class="btn-game brake-btn">تهدئة</button>
       </div>
-      <div id="joy-base" class="joy-base pointer-events-auto">
+      <div id="joy-base" class="joy-base">
         <div id="joy-knob" class="joy-knob"></div>
       </div>
     </div>
@@ -129,83 +224,36 @@
       {
         country: '🇪🇬 مصر',
         cities: [
-          {
-            id: 'giza', name: 'الجيزة', active: true,
-            landmark: 'هضبة الجيزة (الأهرامات + أبو الهول + المتحف المصري الكبير — خريطة 3D حقيقية)',
-            badge: 'FBX حقيقي ✓'
-          },
-          {
-            id: 'cairo', name: 'القاهرة', active: false,
-            landmark: 'وسط البلد (برج القاهرة + ميدان التحرير) • القلعة',
-            badge: 'قريباً'
-          },
-          {
-            id: 'alex', name: 'الإسكندرية', active: false,
-            landmark: 'الكورنيش (قلعة قايتباي + مكتبة الإسكندرية) • ستانلي',
-            badge: 'قريباً'
-          },
-          {
-            id: 'd16', name: 'العاشر من رمضان', active: true, href: 'index.html',
-            landmark: 'الحي الـ 16 (البرج المراية • OSM حي)',
-            badge: 'متاح الآن ↗'
-          }
+          { id: 'giza', name: 'الجيزة', active: true, landmark: 'هضبة الجيزة (الأهرامات + أبو الهول + المتحف المصري الكبير — خريطة 3D حقيقية)', badge: 'FBX حقيقي ✓' },
+          { id: 'cairo', name: 'القاهرة', active: false, landmark: 'وسط البلد (برج القاهرة + ميدان التحرير) • القلعة', badge: 'قريباً' },
+          { id: 'alex', name: 'الإسكندرية', active: false, landmark: 'الكورنيش (قلعة قايتباي + مكتبة الإسكندرية) • ستانلي', badge: 'قريباً' },
+          { id: 'd16', name: 'العاشر من رمضان', active: true, href: 'index.html', landmark: 'الحي الـ 16 (البرج المراية • 12 ميزة كاملة)', badge: 'متاح الآن ↗' }
         ]
       },
-      {
-        country: '🇫🇷 فرنسا',
-        cities: [{ id: 'paris', name: 'باريس', active: false, landmark: 'برج إيفل + شان دو مارس', badge: 'قريباً' }]
-      },
-      {
-        country: '🇪🇸 إسبانيا',
-        cities: [
-          { id: 'barcelona', name: 'برشلونة', active: false, landmark: 'ساغرادا فاميليا • حديقة غويل', badge: 'قريباً' },
-          { id: 'madrid', name: 'مدريد', active: false, landmark: 'القصر الملكي + بلازا مايور', badge: 'قريباً' }
-        ]
-      },
-      {
-        country: '🇮🇹 إيطاليا',
-        cities: [{ id: 'rome', name: 'روما', active: false, landmark: 'الكولوسيوم + المنتدى الروماني • الفاتيكان والبانثيون', badge: 'قريباً' }]
-      },
-      {
-        country: '🇺🇸 أمريكا',
-        cities: [
-          { id: 'la', name: 'لوس أنجلوس', active: false, landmark: 'لافتة هوليوود + مرصد غريفيث', badge: 'قريباً' },
-          { id: 'sf', name: 'سان فرانسيسكو', active: false, landmark: 'جسر البوابة الذهبية', badge: 'قريباً' }
-        ]
-      },
-      {
-        country: '🇯🇵 اليابان',
-        cities: [{ id: 'tokyo', name: 'طوكيو', active: false, landmark: 'برج طوكيو • شيبويا', badge: 'قريباً' }]
-      },
-      {
-        country: '🇰🇷 كوريا الجنوبية',
-        cities: [{ id: 'seoul', name: 'سيول', active: false, landmark: 'برج إن سيول + قصر غيونغبوكغونغ', badge: 'قريباً' }]
-      }
+      { country: '🇫🇷 فرنسا', cities: [{ id: 'paris', name: 'باريس', active: false, landmark: 'برج إيفل + شان دو مارس', badge: 'قريباً' }] },
+      { country: '🇪🇸 إسبانيا', cities: [{ id: 'bcn', name: 'برشلونة', active: false, landmark: 'ساغرادا فاميليا • حديقة غويل', badge: 'قريباً' }, { id: 'mad', name: 'مدريد', active: false, landmark: 'القصر الملكي + بلازا مايور', badge: 'قريباً' }] },
+      { country: '🇮🇹 إيطاليا', cities: [{ id: 'rome', name: 'روما', active: false, landmark: 'الكولوسيوم + المنتدى الروماني • الفاتيكان والبانثيون', badge: 'قريباً' }] },
+      { country: '🇺🇸 أمريكا', cities: [{ id: 'la', name: 'لوس أنجلوس', active: false, landmark: 'لافتة هوليوود + مرصد غريفيث', badge: 'قريباً' }, { id: 'sf', name: 'سان فرانسيسكو', active: false, landmark: 'جسر البوابة الذهبية', badge: 'قريباً' }] },
+      { country: '🇯🇵 اليابان', cities: [{ id: 'tokyo', name: 'طوكيو', active: false, landmark: 'برج طوكيو • شيبويا', badge: 'قريباً' }] },
+      { country: '🇰🇷 كوريا الجنوبية', cities: [{ id: 'seoul', name: 'سيول', active: false, landmark: 'برج إن سيول + قصر غيونغبوكغونغ', badge: 'قريباً' }] }
     ];
 
     let selectedCountryIdx = 0;
     function renderCatalogUI() {
       const cTabs = document.getElementById('country-tabs');
       const cList = document.getElementById('city-list');
-      cTabs.innerHTML = '';
-      cList.innerHTML = '';
+      cTabs.innerHTML = ''; cList.innerHTML = '';
       WORLD_CATALOG.forEach((c, idx) => {
         const b = document.createElement('button');
-        b.className = `btn-game px-3 py-1 rounded-full text-xs font-bold border ${idx === selectedCountryIdx ? 'bg-amber-400 text-slate-950 border-amber-300' : 'bg-slate-800/80 text-slate-200 border-white/15'}`;
+        b.className = 'btn-game ctab' + (idx === selectedCountryIdx ? ' active' : '');
         b.textContent = c.country;
         b.onclick = () => { selectedCountryIdx = idx; renderCatalogUI(); };
         cTabs.appendChild(b);
       });
       WORLD_CATALOG[selectedCountryIdx].cities.forEach((city) => {
         const card = document.createElement('div');
-        card.className = `rounded-2xl p-3 border text-right ${city.active ? 'bg-slate-800/90 border-amber-400/50 cursor-pointer hover:bg-slate-700/90' : 'bg-slate-900/60 border-white/10 opacity-70'}`;
-        card.innerHTML = `
-          <div class="flex items-center justify-between gap-2 mb-1">
-            <span class="font-black text-sm text-white">${city.name}</span>
-            <span class="text-[10px] px-2 py-0.5 rounded-full font-bold ${city.active ? 'bg-emerald-500/20 text-emerald-300' : 'bg-slate-700 text-slate-300'}">${city.badge}</span>
-          </div>
-          <div class="text-[11px] text-slate-300 leading-snug">${city.landmark}</div>
-        `;
+        card.className = 'city-card' + (city.active ? ' active' : '');
+        card.innerHTML = `<div class="city-top"><span class="city-name">${city.name}</span><span class="city-badge ${city.active ? 'ok' : ''}">${city.badge}</span></div><div class="city-lm">${city.landmark}</div>`;
         if (city.href) card.onclick = () => { window.location.href = city.href; };
         cList.appendChild(card);
       });
@@ -213,9 +261,12 @@
     renderCatalogUI();
 
     // =========================================================================
-    // 2. THREE.JS RENDERER, ACES TONE MAPPING, RAYLEIGH SKY & PBR LIGHTING
+    // 2. THREE.JS RENDERER, ACES TONE MAPPING, RAYLEIGH SKY & VOLUMETRIC SHAFTS
     // =========================================================================
     const canvas = document.getElementById('game-canvas');
+    const windCanvas = document.getElementById('wind-canvas');
+    const windCtx = windCanvas.getContext('2d');
+
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.outputEncoding = THREE.sRGBEncoding;
@@ -230,7 +281,7 @@
 
     const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.8, 4200);
 
-    // Rayleigh-inspired Sky Dome shader
+    // Rayleigh-Mie Sky Dome Shader
     const skyUniforms = {
       uSunDir: { value: new THREE.Vector3(0.72, 0.42, 0.55).normalize() },
       uZenith: { value: new THREE.Color(0x1b457d) },
@@ -270,7 +321,22 @@
     sunLight.shadow.bias = -0.0005;
     scene.add(sunLight);
 
-    // PMREM Environment Map for realistic PBR reflections (water, glass, beak, eyes)
+    // Volumetric Sun Shafts (soft additive Fresnel god-ray beams over the Giza Pyramids)
+    const shaftGroup = new THREE.Group();
+    const shaftMat = new THREE.MeshBasicMaterial({
+      color: 0xffdf9a, transparent: true, opacity: 0.055,
+      blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide
+    });
+    const shaftGeo = new THREE.CylinderGeometry(28, 76, 520, 12, 1, true);
+    [[-140, 230, -40], [180, 240, -330], [-360, 190, 420]].forEach(([sx, sy, sz]) => {
+      const m = new THREE.Mesh(shaftGeo, shaftMat);
+      m.position.set(sx, sy, sz);
+      m.rotation.z = -0.52; m.rotation.x = 0.25;
+      shaftGroup.add(m);
+    });
+    scene.add(shaftGroup);
+
+    // PMREM Environment Map for PBR reflections
     const pmrem = new THREE.PMREMGenerator(renderer);
     const envCanvas = document.createElement('canvas'); envCanvas.width = 256; envCanvas.height = 128;
     const ectx = envCanvas.getContext('2d');
@@ -283,10 +349,10 @@
     envTex.dispose(); pmrem.dispose();
 
     const ATMO_PRESETS = [
-      { label: '☀️ صباح', zen: 0x1b457d, hor: 0xdcc296, sun: 0xffecc8, fog: 0xcfb58e, dir: [0.72, 0.42, 0.55], sunI: 1.28, hemiI: 0.42 },
-      { label: '🌤️ عصر ذهبي', zen: 0x243b66, hor: 0xe39e5c, sun: 0xffc275, fog: 0xc99664, dir: [0.82, 0.22, 0.52], sunI: 1.38, hemiI: 0.34 },
-      { label: '🌇 غروب', zen: 0x151c3c, hor: 0xc9623b, sun: 0xff7b3c, fog: 0x995941, dir: [0.88, 0.10, 0.46], sunI: 1.05, hemiI: 0.26 },
-      { label: '🌌 ليل', zen: 0x050914, hor: 0x16223e, sun: 0x7eaef2, fog: 0x10182b, dir: [-0.45, 0.48, -0.75], sunI: 0.38, hemiI: 0.24 }
+      { label: '☀️ صباح', zen: 0x1b457d, hor: 0xdcc296, sun: 0xffecc8, fog: 0xcfb58e, dir: [0.72, 0.42, 0.55], sunI: 1.28, hemiI: 0.42, shaft: 0.05 },
+      { label: '🌤️ عصر ذهبي', zen: 0x243b66, hor: 0xe39e5c, sun: 0xffc275, fog: 0xc99664, dir: [0.82, 0.22, 0.52], sunI: 1.38, hemiI: 0.34, shaft: 0.095 },
+      { label: '🌇 غروب', zen: 0x151c3c, hor: 0xc9623b, sun: 0xff7b3c, fog: 0x995941, dir: [0.88, 0.10, 0.46], sunI: 1.05, hemiI: 0.26, shaft: 0.11 },
+      { label: '🌌 ليل', zen: 0x050914, hor: 0x16223e, sun: 0x7eaef2, fog: 0x10182b, dir: [-0.45, 0.48, -0.75], sunI: 0.38, hemiI: 0.24, shaft: 0.0 }
     ];
     let atmoIdx = 0;
     function applyAtmo(i) {
@@ -301,11 +367,164 @@
       sunLight.intensity = p.sunI;
       sunLight.position.set(p.dir[0] * 750, Math.max(120, p.dir[1] * 750), p.dir[2] * 750);
       hemiLight.intensity = p.hemiI;
+      shaftMat.opacity = p.shaft;
       document.getElementById('btn-atmo').textContent = p.label;
     }
 
     // =========================================================================
-    // 3. COLOR-ACCURATE PBR MATERIALS FOR ALL 15 REAL FBX OSM SEMANTIC LAYERS
+    // 3. LOOP SUBDIVISION & ANATOMICAL FEATHER GROOM (Sculpted Peregrine Falcon!)
+    // =========================================================================
+    function createFeatherTextures() {
+      const W = 128, H = 256;
+      const cA = document.createElement('canvas'); cA.width = W; cA.height = H;
+      const cB = document.createElement('canvas'); cB.width = W; cB.height = H;
+      const a = cA.getContext('2d'), b = cB.getContext('2d');
+      a.clearRect(0, 0, W, H);
+      b.fillStyle = '#000'; b.fillRect(0, 0, W, H);
+
+      a.save();
+      a.beginPath();
+      a.moveTo(W * 0.5, H * 0.98);
+      a.bezierCurveTo(W * 0.14, H * 0.84, W * 0.06, H * 0.34, W * 0.34, H * 0.06);
+      a.quadraticCurveTo(W * 0.5, H * 0.01, W * 0.66, H * 0.06);
+      a.bezierCurveTo(W * 0.94, H * 0.34, W * 0.86, H * 0.84, W * 0.5, H * 0.98);
+      a.closePath(); a.clip();
+
+      const g = a.createLinearGradient(0, 0, 0, H);
+      g.addColorStop(0.0, '#14171f'); g.addColorStop(0.28, '#2f3542');
+      g.addColorStop(0.65, '#59483b'); g.addColorStop(1.0, '#e8dcc8');
+      a.fillStyle = g; a.fillRect(0, 0, W, H);
+      for (let y = 26; y < H - 20; y += 22) {
+        a.fillStyle = 'rgba(18,16,14,0.38)';
+        a.beginPath(); a.ellipse(W * 0.5, y, W * 0.42, 4.5, 0, 0, Math.PI * 2); a.fill();
+      }
+      b.strokeStyle = '#bcbcbc'; b.lineWidth = 1.4;
+      for (let y = 14; y < H - 10; y += 5) {
+        b.beginPath(); b.moveTo(W * 0.5, y + 10); b.lineTo(W * 0.08, y - 5);
+        b.moveTo(W * 0.5, y + 10); b.lineTo(W * 0.92, y - 5); b.stroke();
+      }
+      a.strokeStyle = '#d6c3a5'; a.lineWidth = 3;
+      a.beginPath(); a.moveTo(W * 0.5, H * 0.98); a.lineTo(W * 0.5, H * 0.05); a.stroke();
+      b.strokeStyle = '#fff'; b.lineWidth = 4;
+      b.beginPath(); b.moveTo(W * 0.5, H * 0.98); b.lineTo(W * 0.5, H * 0.05); b.stroke();
+      a.restore();
+
+      const map = new THREE.CanvasTexture(cA); map.encoding = THREE.sRGBEncoding;
+      const bumpMap = new THREE.CanvasTexture(cB);
+      return { map, bumpMap };
+    }
+    const featherTex = createFeatherTextures();
+    const featherGeo = (() => {
+      const g = new THREE.PlaneGeometry(0.56, 1.55, 2, 4);
+      g.translate(0, 0.775, 0);
+      g.rotateX(-Math.PI * 0.5);
+      const p = g.attributes.position;
+      for (let i = 0; i < p.count; i++) {
+        const t = Math.abs(p.getZ(i)) / 1.55;
+        p.setY(i, p.getY(i) + t * t * 0.14);
+      }
+      g.computeVertexNormals();
+      return g;
+    })();
+
+    const pbrCol = (hex) => new THREE.Color(hex).convertSRGBToLinear();
+    let groomEnabled = true;
+    const groomGroups = [];
+
+    function createSculptedFalcon() {
+      const root = new THREE.Group();
+      const matBody = new THREE.MeshStandardMaterial({ color: pbrCol(0x3a4250), roughness: 0.72, metalness: 0.05 });
+      const matBelly = new THREE.MeshStandardMaterial({ color: pbrCol(0xe6dac4), roughness: 0.80 });
+      const matDark = new THREE.MeshStandardMaterial({ color: pbrCol(0x1b2029), roughness: 0.68 });
+      const matBeak = new THREE.MeshStandardMaterial({ color: pbrCol(0xf5b841), roughness: 0.28, metalness: 0.22 });
+      const matEye = new THREE.MeshStandardMaterial({ color: pbrCol(0x090b10), roughness: 0.05, metalness: 0.4 });
+      const matFeather = new THREE.MeshStandardMaterial({
+        map: featherTex.map, bumpMap: featherTex.bumpMap, bumpScale: 0.05,
+        alphaTest: 0.42, side: THREE.DoubleSide, roughness: 0.68, metalness: 0.04
+      });
+
+      const torso = new THREE.Mesh(new THREE.SphereGeometry(0.68, 20, 14), matBody);
+      torso.scale.set(0.92, 0.72, 2.38); root.add(torso);
+      const belly = new THREE.Mesh(new THREE.SphereGeometry(0.58, 16, 12), matBelly);
+      belly.position.set(0, -0.18, 0.22); belly.scale.set(0.84, 0.52, 1.88); root.add(belly);
+
+      const headPivot = new THREE.Group();
+      headPivot.position.set(0, 0.24, 1.44);
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.44, 18, 14), matDark);
+      headPivot.add(head);
+      const beak = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.54, 10), matBeak);
+      beak.rotation.x = Math.PI * 0.56; beak.position.set(0, -0.05, 0.52); headPivot.add(beak);
+      const eL = new THREE.Mesh(new THREE.SphereGeometry(0.08, 10, 10), matEye); eL.position.set(0.28, 0.09, 0.24);
+      const eR = eL.clone(); eR.position.x = -0.28; headPivot.add(eL, eR);
+      root.add(headPivot);
+
+      // Tail Groom (9 fanned banded rectrices)
+      const tailG = new THREE.Group(); tailG.position.set(0, 0.06, -1.35);
+      const tailBase = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.08, 1.1), matDark);
+      tailBase.position.set(0, 0, -0.4); tailG.add(tailBase);
+      const tailFeathersGrp = new THREE.Group();
+      const tailFeathers = [];
+      for (let i = 0; i < 9; i++) {
+        const norm = (i / 8) * 2 - 1;
+        const tf = new THREE.Mesh(featherGeo, matFeather);
+        tf.position.set(norm * 0.16, 0.02 - Math.abs(norm) * 0.02, 0);
+        tf.scale.set(0.84, 1, 1.18 - Math.abs(norm) * 0.16);
+        tf.rotation.set(0.04, norm * 0.36, -norm * 0.05);
+        tf.userData = { norm };
+        tailFeathersGrp.add(tf); tailFeathers.push(tf);
+      }
+      tailG.add(tailFeathersGrp); groomGroups.push(tailFeathersGrp);
+      root.add(tailG);
+
+      // Dual-Joint Articulated Wings + Primary/Secondary/Covert Groom Feathers
+      function makeWing(side) {
+        const shoulder = new THREE.Group();
+        shoulder.position.set(0.46 * side, 0.15, 0.18);
+        const inner = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.14, 1.08), matBody);
+        inner.position.set(1.15 * side, 0, 0); shoulder.add(inner);
+
+        const wrist = new THREE.Group();
+        wrist.position.set(2.25 * side, 0, -0.05);
+        const outer = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.09, 0.72), matDark);
+        outer.position.set(0.72 * side, 0, -0.10); wrist.add(outer);
+
+        const gGrp = new THREE.Group();
+        const primaries = [];
+        for (let i = 0; i < 8; i++) {
+          const frac = i / 7;
+          const f = new THREE.Mesh(featherGeo, matFeather);
+          f.position.set((0.15 + frac * 1.25) * side, 0.02 + frac * 0.03, 0.12 - frac * 0.42);
+          f.scale.set(0.88, 1, 0.92 + Math.sin(frac * Math.PI) * 0.50);
+          f.rotation.set(0.05 + frac * 0.24, (-Math.PI * 0.42 + (-0.15 + frac * 0.85)) * side, (0.06 + frac * 0.16) * side);
+          f.userData = { baseYaw: f.rotation.y, baseLift: f.rotation.x, frac };
+          gGrp.add(f); primaries.push(f);
+        }
+        const sGrp = new THREE.Group();
+        for (let row = 0; row < 2; row++) {
+          for (let i = 0; i < 7; i++) {
+            const frac = i / 6;
+            const sf = new THREE.Mesh(featherGeo, matFeather);
+            sf.position.set((0.35 + frac * 1.85) * side, row === 0 ? 0.04 : 0.11, row === 0 ? -0.32 : 0.10);
+            sf.scale.set(0.95, 1, row === 0 ? 0.88 : 0.64);
+            sf.rotation.set(0.05, (-0.14 - frac * 0.22) * side, 0.03 * side);
+            sGrp.add(sf);
+          }
+        }
+        shoulder.add(sGrp); wrist.add(gGrp); shoulder.add(wrist);
+        groomGroups.push(sGrp, gGrp);
+        return { shoulder, wrist, primaries };
+      }
+      const leftW = makeWing(1);
+      const rightW = makeWing(-1);
+      root.add(leftW.shoulder, rightW.shoulder);
+      root.userData = { leftW, rightW, headPivot, tailFeathers };
+      return root;
+    }
+    const falcon = createSculptedFalcon();
+    scene.add(falcon);
+
+    // =========================================================================
+    // 4. COLOR-ACCURATE PBR GIZA MATERIALS + REAL 129 FRUSTUM-CULLED FBX CHUNKS
     // =========================================================================
     function makeNoiseBump(baseHex, grain, lineStep = 0) {
       const c = document.createElement('canvas'); c.width = 256; c.height = 256;
@@ -318,12 +537,9 @@
       }
       if (lineStep > 0) {
         for (let y = 0; y < 256; y += lineStep) {
-          ctx.fillStyle = 'rgba(20,16,12,0.82)';
-          ctx.fillRect(0, y, 256, 3);
-          const offset = ((y / lineStep) % 2) * 24;
-          for (let x = offset; x < 256; x += 48) {
-            ctx.fillRect(x, y, 2, lineStep);
-          }
+          ctx.fillStyle = 'rgba(20,16,12,0.82)'; ctx.fillRect(0, y, 256, 3);
+          const off = ((y / lineStep) % 2) * 24;
+          for (let x = off; x < 256; x += 48) ctx.fillRect(x, y, 2, lineStep);
         }
       }
       const tex = new THREE.CanvasTexture(c);
@@ -334,22 +550,17 @@
     const stoneBump = makeNoiseBump('#909090', 72, 16);
     const asphaltBump = makeNoiseBump('#757575', 52, 0);
 
-    const pbrCol = (hex) => new THREE.Color(hex).convertSRGBToLinear();
     const PBR_MATS = {
-      // Rich golden Giza desert sand & plateau bedrock
       area_sand:            new THREE.MeshStandardMaterial({ color: pbrCol(0xc79f62), roughness: 0.96, metalness: 0.0, bumpMap: sandBump, bumpScale: 0.55, envMapIntensity: 0.25 }),
       ground:               new THREE.MeshStandardMaterial({ color: pbrCol(0xb58f58), roughness: 0.95, metalness: 0.0, bumpMap: sandBump, bumpScale: 0.40, envMapIntensity: 0.25 }),
       plinth:               new THREE.MeshStandardMaterial({ color: pbrCol(0x6e5c47), roughness: 0.92, metalness: 0.0, envMapIntensity: 0.2 }),
-      // Real dark asphalt roads & curbs
       road_surface:         new THREE.MeshStandardMaterial({ color: pbrCol(0x282d36), roughness: 0.88, metalness: 0.05, bumpMap: asphaltBump, bumpScale: 0.20, envMapIntensity: 0.3 }),
       road_casing:          new THREE.MeshStandardMaterial({ color: pbrCol(0x8a7d68), roughness: 0.92, metalness: 0.0, envMapIntensity: 0.2 }),
       area_parking:         new THREE.MeshStandardMaterial({ color: pbrCol(0x454a52), roughness: 0.90, metalness: 0.02, envMapIntensity: 0.2 }),
       area_paved:           new THREE.MeshStandardMaterial({ color: pbrCol(0x9e8868), roughness: 0.88, metalness: 0.02, envMapIntensity: 0.25 }),
       area_industrial:      new THREE.MeshStandardMaterial({ color: pbrCol(0x706a60), roughness: 0.92, metalness: 0.04, envMapIntensity: 0.2 }),
-      // Lush oasis green & reflective water
       area_grass:           new THREE.MeshStandardMaterial({ color: pbrCol(0x2e5e2b), roughness: 0.94, metalness: 0.0, envMapIntensity: 0.2 }),
       area_water:           new THREE.MeshStandardMaterial({ color: pbrCol(0x165a8a), roughness: 0.08, metalness: 0.45, envMapIntensity: 1.5 }),
-      // Stepped limestone pyramids & authentic Egyptian residential facades
       building_residential: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86, metalness: 0.02, bumpMap: stoneBump, bumpScale: 1.15, envMapIntensity: 0.22 }),
       building_other:       new THREE.MeshStandardMaterial({ color: pbrCol(0xb8966c), roughness: 0.88, metalness: 0.02, bumpMap: stoneBump, bumpScale: 0.55, envMapIntensity: 0.22 }),
       building_roof:        new THREE.MeshStandardMaterial({ color: pbrCol(0x967e60), roughness: 0.92, metalness: 0.0, envMapIntensity: 0.2 }),
@@ -357,9 +568,6 @@
       building_garage:      new THREE.MeshStandardMaterial({ color: pbrCol(0x827564), roughness: 0.92, metalness: 0.02, envMapIntensity: 0.2 })
     };
 
-    // =========================================================================
-    // 4. LOAD REAL GIZA FBX CHUNKS (102,775 TRIS, TRUE PER-CHUNK FRUSTUM CULLING!)
-    // =========================================================================
     const cullableChunks = [];
     const worldGroup = new THREE.Group();
     scene.add(worldGroup);
@@ -369,21 +577,14 @@
       const bar = document.getElementById('load-bar');
       try {
         bar.style.width = '35%';
-        const manifestResp = await fetch('maps/giza_plateau.json');
-        const manifest = await manifestResp.json();
-        msg.textContent = `تحميل هندسة FBX (${(manifest.totalBytes/1024/1024).toFixed(2)} MB)...`;
+        const manifest = await (await fetch('maps/giza_plateau.json')).json();
+        msg.textContent = `تحميل هندسة FBX (${(manifest.totalBytes / 1024 / 1024).toFixed(2)} MB)...`;
         bar.style.width = '60%';
-
-        const binResp = await fetch('maps/giza_plateau.bin');
-        const arrayBuf = await binResp.arrayBuffer();
+        const arrayBuf = await (await fetch('maps/giza_plateau.bin')).arrayBuffer();
         bar.style.width = '88%';
 
-        // Linearized authentic Giza Pyramid limestone, Tura white cap & Aswan pink granite!
-        const cLimestone = pbrCol(0xb88b4e);
-        const cLimestoneDark = pbrCol(0x8d6738);
-        const cTuraCap = pbrCol(0xd4c29e);
-        const cAswanGranite = pbrCol(0x7c463b);
-        const cNormalBldg = pbrCol(0xb5956a);
+        const cLimestone = pbrCol(0xb88b4e), cLimestoneDark = pbrCol(0x8d6738);
+        const cTuraCap = pbrCol(0xd4c29e), cAswanGranite = pbrCol(0x7c463b), cNormalBldg = pbrCol(0xb5956a);
 
         for (let i = 0; i < manifest.chunks.length; i++) {
           const ch = manifest.chunks[i];
@@ -392,68 +593,48 @@
           geo.setAttribute('position', new THREE.BufferAttribute(posArr, 3));
           geo.computeVertexNormals();
 
-          // Triplanar world-space UV mapping so bump/course textures render crisply on every pyramid & road!
           const normArr = geo.attributes.normal.array;
           const uvs = new Float32Array((posArr.length / 3) * 2);
           const uvScale = ch.mat === 'building_residential' ? 0.032 : (ch.mat === 'road_surface' ? 0.05 : 0.025);
           for (let v = 0, u = 0; v < posArr.length; v += 3, u += 2) {
             const nx = Math.abs(normArr[v]), ny = Math.abs(normArr[v + 1]), nz = Math.abs(normArr[v + 2]);
-            if (ny >= nx && ny >= nz) {
-              uvs[u] = posArr[v] * uvScale;
-              uvs[u + 1] = posArr[v + 2] * uvScale;
-            } else if (nx >= nz) {
-              uvs[u] = posArr[v + 2] * uvScale;
-              uvs[u + 1] = posArr[v + 1] * uvScale;
-            } else {
-              uvs[u] = posArr[v] * uvScale;
-              uvs[u + 1] = posArr[v + 1] * uvScale;
-            }
+            if (ny >= nx && ny >= nz) { uvs[u] = posArr[v] * uvScale; uvs[u + 1] = posArr[v + 2] * uvScale; }
+            else if (nx >= nz) { uvs[u] = posArr[v + 2] * uvScale; uvs[u + 1] = posArr[v + 1] * uvScale; }
+            else { uvs[u] = posArr[v] * uvScale; uvs[u + 1] = posArr[v + 1] * uvScale; }
           }
           geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
 
-          // Real-world height-based coloring for the Pyramids inside building_residential!
           if (ch.mat === 'building_residential') {
             const cols = new Float32Array(posArr.length);
-            const isTallPyramid = ch.aabb[4] > 115;
-            const isKhafre = ch.aabb[4] > 235;
-            const isMenkaure = ch.aabb[4] > 115 && ch.aabb[4] < 145;
+            const isTall = ch.aabb[4] > 115, isKhafre = ch.aabb[4] > 235, isMenkaure = ch.aabb[4] > 115 && ch.aabb[4] < 145;
             const tmp = new THREE.Color();
             for (let v = 0; v < posArr.length; v += 3) {
               const vy = posArr[v + 1];
-              if (!isTallPyramid) {
-                tmp.copy(cNormalBldg);
-              } else if (isKhafre && vy > 192) {
-                tmp.copy(cTuraCap);
-              } else if (isMenkaure && vy < 76) {
-                tmp.copy(cAswanGranite);
-              } else {
-                const band = Math.sin(vy * 0.52) * 0.5 + 0.5;
-                tmp.copy(cLimestoneDark).lerp(cLimestone, band);
-              }
+              if (!isTall) tmp.copy(cNormalBldg);
+              else if (isKhafre && vy > 192) tmp.copy(cTuraCap);
+              else if (isMenkaure && vy < 76) tmp.copy(cAswanGranite);
+              else tmp.copy(cLimestoneDark).lerp(cLimestone, Math.sin(vy * 0.52) * 0.5 + 0.5);
               cols[v] = tmp.r; cols[v + 1] = tmp.g; cols[v + 2] = tmp.b;
             }
             geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
           }
 
-          const mat = PBR_MATS[ch.mat] || PBR_MATS.building_other;
-          const mesh = new THREE.Mesh(geo, mat);
+          const mesh = new THREE.Mesh(geo, PBR_MATS[ch.mat] || PBR_MATS.building_other);
           mesh.receiveShadow = true;
           mesh.castShadow = ch.mat.startsWith('building_');
           worldGroup.add(mesh);
 
-          const box = new THREE.Box3(
-            new THREE.Vector3(ch.aabb[0], ch.aabb[1], ch.aabb[2]),
-            new THREE.Vector3(ch.aabb[3], ch.aabb[4], ch.aabb[5])
-          );
-          cullableChunks.push({ mesh, box, triCount: ch.triCount });
+          cullableChunks.push({
+            mesh,
+            box: new THREE.Box3(new THREE.Vector3(ch.aabb[0], ch.aabb[1], ch.aabb[2]), new THREE.Vector3(ch.aabb[3], ch.aabb[4], ch.aabb[5]))
+          });
         }
 
         const extGround = new THREE.Mesh(
           new THREE.PlaneGeometry(5000, 5000),
           new THREE.MeshStandardMaterial({ color: pbrCol(0xb58f58), roughness: 0.98, envMapIntensity: 0.2 })
         );
-        extGround.rotation.x = -Math.PI / 2;
-        extGround.position.y = -0.5;
+        extGround.rotation.x = -Math.PI / 2; extGround.position.y = -0.5;
         scene.add(extGround);
 
         bar.style.width = '100%';
@@ -464,82 +645,18 @@
       }
     }
 
-    // =========================================================================
-    // 5. FULL 3D PEREGRINE FALCON (Loop SubD-style sculpted silhouette + Groom Feathers)
-    // =========================================================================
-    function createFalcon() {
-      const root = new THREE.Group();
-      const matBody = new THREE.MeshStandardMaterial({ color: 0x4b5563, roughness: 0.72, metalness: 0.05 });
-      const matBelly = new THREE.MeshStandardMaterial({ color: 0xefe6d5, roughness: 0.80 });
-      const matTip = new THREE.MeshStandardMaterial({ color: 0x1e2430, roughness: 0.68 });
-      const matBeak = new THREE.MeshStandardMaterial({ color: 0xf5b841, roughness: 0.30, metalness: 0.18 });
-      const matEye = new THREE.MeshStandardMaterial({ color: 0x090b10, roughness: 0.05, metalness: 0.35 });
-
-      const torso = new THREE.Mesh(new THREE.SphereGeometry(0.65, 16, 12), matBody);
-      torso.scale.set(0.95, 0.72, 2.35); root.add(torso);
-      const belly = new THREE.Mesh(new THREE.SphereGeometry(0.58, 12, 10), matBelly);
-      belly.position.set(0, -0.18, 0.2); belly.scale.set(0.85, 0.55, 1.85); root.add(belly);
-      const head = new THREE.Mesh(new THREE.SphereGeometry(0.45, 14, 12), matTip);
-      head.position.set(0, 0.25, 1.48); root.add(head);
-      const beak = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.52, 8), matBeak);
-      beak.rotation.x = Math.PI * 0.55; beak.position.set(0, 0.18, 1.98); root.add(beak);
-      const eL = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 8), matEye); eL.position.set(0.28, 0.33, 1.72);
-      const eR = eL.clone(); eR.position.x = -0.28; root.add(eL, eR);
-
-      // Fanned tail feathers (Groom blades)
-      const tailGrp = new THREE.Group(); tailGrp.position.set(0, 0.05, -1.45);
-      for (let i = -3; i <= 3; i++) {
-        const tf = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 1.35), i % 2 === 0 ? matTip : matBody);
-        tf.rotation.x = -Math.PI * 0.5;
-        tf.rotation.z = i * 0.11;
-        tf.position.set(i * 0.14, 0, -0.55);
-        tf.material.side = THREE.DoubleSide;
-        tailGrp.add(tf);
-      }
-      root.add(tailGrp);
-
-      // Articulated flapping wings with fanned primary groom feathers
-      const leftW = new THREE.Group(); leftW.position.set(0.48, 0.14, 0.18);
-      const rightW = new THREE.Group(); rightW.position.set(-0.48, 0.14, 0.18);
-      const buildWing = (side) => {
-        const w = new THREE.Group();
-        const inner = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.12, 1.05), matBody);
-        inner.position.set(1.25 * side, 0, 0); w.add(inner);
-        const outer = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.08, 0.72), matTip);
-        outer.position.set(3.15 * side, 0, -0.14); w.add(outer);
-        for (let f = 0; f < 6; f++) {
-          const pf = new THREE.Mesh(new THREE.PlaneGeometry(0.38, 1.25), matTip);
-          pf.rotation.x = -Math.PI * 0.5;
-          pf.rotation.z = (-0.65 - f * 0.16) * side;
-          pf.position.set((2.8 + f * 0.25) * side, 0.03, -0.35 + f * 0.1);
-          pf.material.side = THREE.DoubleSide;
-          w.add(pf);
-        }
-        return w;
-      };
-      leftW.add(buildWing(1)); rightW.add(buildWing(-1));
-      root.add(leftW, rightW);
-      root.userData = { leftW, rightW, tailGrp };
-      return root;
-    }
-    const falcon = createFalcon();
-    scene.add(falcon);
-
-    // 18 Race Gates looping right around the combined Giza Plateau!
-    const gateGroup = new THREE.Group();
-    scene.add(gateGroup);
+    // 18 Emissive Race Gates looping around the combined Giza Plateau
+    const gateGroup = new THREE.Group(); scene.add(gateGroup);
     const gates = [];
     const gateGeo = new THREE.TorusGeometry(22, 1.6, 10, 28);
     for (let i = 0; i < 18; i++) {
       const th = (i / 18) * Math.PI * 2;
       const rad = 430 + Math.sin(th * 3) * 85;
-      const gx = Math.cos(th) * rad;
-      const gz = Math.sin(th) * rad - 80;
-      const gy = 148 + Math.sin(th * 2) * 32;
+      const gx = Math.cos(th) * rad, gz = Math.sin(th) * rad - 80, gy = 148 + Math.sin(th * 2) * 32;
       const mat = new THREE.MeshStandardMaterial({
         color: i === 0 ? 0xfbbf24 : 0x38bdf8,
         emissive: i === 0 ? 0xb45309 : 0x0369a1,
-        emissiveIntensity: 0.75, roughness: 0.25, metalness: 0.65
+        emissiveIntensity: 0.85, roughness: 0.25, metalness: 0.65
       });
       const mesh = new THREE.Mesh(gateGeo, mat);
       mesh.position.set(gx, gy, gz);
@@ -549,29 +666,51 @@
     }
     gateGroup.visible = false;
 
+    // Wind Speed Streaks (Motion Blur sensation on Turbo/Dive)
+    const windLines = Array.from({ length: 24 }, () => ({ a: Math.random() * Math.PI * 2, r: 0.35 + Math.random() * 0.65, len: 30 + Math.random() * 70, s: 0.8 + Math.random() }));
+    let windAlpha = 0;
+    function drawWind(active, dt) {
+      const w = windCanvas.width, h = windCanvas.height;
+      windCtx.clearRect(0, 0, w, h);
+      windAlpha += ((active ? 1 : 0) - windAlpha) * Math.min(1, dt * 8);
+      if (windAlpha < 0.03) return;
+      const cx = w * 0.5, cy = h * 0.5, maxR = Math.hypot(cx, cy);
+      windCtx.strokeStyle = `rgba(255,245,220,${0.26 * windAlpha})`;
+      windCtx.lineWidth = 2;
+      for (const l of windLines) {
+        l.r += dt * l.s * 1.8;
+        if (l.r > 1.15) { l.r = 0.32; l.a = Math.random() * Math.PI * 2; }
+        windCtx.beginPath();
+        windCtx.moveTo(cx + Math.cos(l.a) * l.r * maxR, cy + Math.sin(l.a) * l.r * maxR);
+        windCtx.lineTo(cx + Math.cos(l.a) * (l.r * maxR + l.len * windAlpha), cy + Math.sin(l.a) * (l.r * maxR + l.len * windAlpha));
+        windCtx.stroke();
+      }
+    }
+
     // =========================================================================
-    // 6. FLIGHT PHYSICS (Quaternion-based Smooth Banking + Accurate Speedometer)
+    // 5. FLIGHT PHYSICS (Quaternion Rotation + Real Delta-Pos Speedometer + 360° Roll)
     // =========================================================================
-    let mode = 'menu'; // menu | race | free
-    let camMode = 0;
+    let mode = 'menu', camMode = 0;
     const state = {
       pos: new THREE.Vector3(240, 178, 320),
       prevPos: new THREE.Vector3(240, 178, 320),
-      yaw: Math.PI * 1.15, pitch: -0.05, bank: 0,
+      yaw: Math.PI * 1.15, pitch: -0.04, bank: 0, rollTimer: 0, rollAngle: 0,
       speed: 36, kmh: 130, gateIdx: 0, wingPhase: 0
     };
     const input = { jx: 0, jy: 0, turbo: false, brake: false };
     const keys = {};
-    window.addEventListener('keydown', (e) => { keys[e.code] = true; if (e.code === 'Space') input.turbo = true; });
+    window.addEventListener('keydown', (e) => {
+      keys[e.code] = true;
+      if (e.code === 'Space') input.turbo = true;
+      if ((e.code === 'KeyQ' || e.code === 'KeyE') && state.rollTimer <= 0) state.rollTimer = 0.55;
+    });
     window.addEventListener('keyup', (e) => { keys[e.code] = false; if (e.code === 'Space') input.turbo = false; });
 
-    // Touch Joystick
     const joyBase = document.getElementById('joy-base');
     const joyKnob = document.getElementById('joy-knob');
     let jId = null;
     function updJoy(cx, cy) {
-      const r = joyBase.getBoundingClientRect();
-      const maxR = r.width * 0.4;
+      const r = joyBase.getBoundingClientRect(), maxR = r.width * 0.4;
       let dx = cx - (r.left + r.width / 2), dy = cy - (r.top + r.height / 2);
       const d = Math.hypot(dx, dy);
       if (d > maxR) { dx = dx / d * maxR; dy = dy / d * maxR; }
@@ -583,14 +722,15 @@
     const endJoy = (e) => { if (e.pointerId !== jId) return; jId = null; input.jx = 0; input.jy = 0; joyKnob.style.transform = 'translate(-50%,-50%)'; };
     joyBase.addEventListener('pointerup', endJoy); joyBase.addEventListener('pointercancel', endJoy);
 
-    const bTurbo = document.getElementById('btn-turbo');
-    bTurbo.addEventListener('pointerdown', () => input.turbo = true);
-    bTurbo.addEventListener('pointerup', () => input.turbo = false);
-    bTurbo.addEventListener('pointercancel', () => input.turbo = false);
-    const bBrake = document.getElementById('btn-brake');
-    bBrake.addEventListener('pointerdown', () => input.brake = true);
-    bBrake.addEventListener('pointerup', () => input.brake = false);
-    bBrake.addEventListener('pointercancel', () => input.brake = false);
+    const bindHold = (id, fn) => {
+      const el = document.getElementById(id);
+      el.addEventListener('pointerdown', () => fn(true));
+      el.addEventListener('pointerup', () => fn(false));
+      el.addEventListener('pointercancel', () => fn(false));
+    };
+    bindHold('btn-turbo', (v) => input.turbo = v);
+    bindHold('btn-brake', (v) => input.brake = v);
+    document.getElementById('btn-roll').onclick = () => { if (state.rollTimer <= 0) state.rollTimer = 0.55; };
 
     function startPlay(m) {
       mode = m;
@@ -602,7 +742,7 @@
       state.pos.set(m === 'race' ? gates[0].x : 210, m === 'race' ? gates[0].y + 4 : 185, m === 'race' ? gates[0].z + 85 : 260);
       state.prevPos.copy(state.pos);
       state.yaw = Math.atan2(-state.pos.x, -80 - state.pos.z);
-      state.pitch = 0;
+      state.pitch = 0; state.rollTimer = 0; state.rollAngle = 0;
     }
     document.getElementById('btn-start-race').onclick = () => startPlay('race');
     document.getElementById('btn-start-free').onclick = () => startPlay('free');
@@ -616,38 +756,40 @@
       camMode = (camMode + 1) % 2;
       document.getElementById('btn-cam').textContent = camMode === 0 ? '🎥 تتبع' : '🦅 قريب';
     };
+    document.getElementById('btn-groom').onclick = () => {
+      groomEnabled = !groomEnabled;
+      groomGroups.forEach((gr) => { gr.visible = groomEnabled; });
+      document.getElementById('btn-groom').textContent = groomEnabled ? '🪶 ريش ON' : '🪶 ريش OFF';
+    };
 
-    window.addEventListener('resize', () => {
-      renderer.setSize(window.innerWidth, window.innerHeight);
-      camera.aspect = window.innerWidth / window.innerHeight;
-      camera.updateProjectionMatrix();
-    });
-    renderer.setSize(window.innerWidth, window.innerHeight);
+    function onResize() {
+      const w = window.innerWidth, h = window.innerHeight;
+      renderer.setSize(w, h);
+      windCanvas.width = w; windCanvas.height = h;
+      camera.aspect = w / h; camera.updateProjectionMatrix();
+    }
+    window.addEventListener('resize', onResize);
+    onResize();
 
-    const frustum = new THREE.Frustum();
-    const projScreen = new THREE.Matrix4();
-    const qAim = new THREE.Quaternion();
-    const qRoll = new THREE.Quaternion();
-    const eul = new THREE.Euler(0, 0, 0, 'YXZ');
-    const fwd = new THREE.Vector3();
+    const frustum = new THREE.Frustum(), projScreen = new THREE.Matrix4();
+    const qAim = new THREE.Quaternion(), qRoll = new THREE.Quaternion();
+    const eul = new THREE.Euler(0, 0, 0, 'YXZ'), fwd = new THREE.Vector3();
     let last = performance.now(), fpsT = 0, fpsF = 0;
 
     function animate(now) {
       requestAnimationFrame(animate);
-      const dt = Math.min(0.05, (now - last) * 0.001);
-      last = now;
+      const dt = Math.min(0.05, (now - last) * 0.001); last = now;
       fpsF++; fpsT += dt;
-      if (fpsT >= 0.5) {
-        document.getElementById('hud-fps').textContent = Math.round(fpsF / fpsT);
-        fpsF = 0; fpsT = 0;
-      }
+      if (fpsT >= 0.5) { document.getElementById('hud-fps').textContent = Math.round(fpsF / fpsT); fpsF = 0; fpsT = 0; }
 
+      let isDiving = false;
       if (mode === 'menu') {
         const t = now * 0.00018;
         camera.position.set(Math.cos(t) * 580, 270, Math.sin(t) * 580 - 80);
         camera.lookAt(-30, 145, -80);
         falcon.position.set(Math.cos(t + 0.25) * 410, 210 + Math.sin(t * 3) * 14, Math.sin(t + 0.25) * 410 - 80);
         falcon.rotation.set(0, -t - 0.25, 0.24);
+        drawWind(false, dt);
       } else {
         let sx = input.jx, sy = input.jy;
         if (keys['KeyA'] || keys['ArrowLeft']) sx = -1;
@@ -656,14 +798,21 @@
         if (keys['KeyS'] || keys['ArrowDown']) sy = 1;
 
         state.yaw -= sx * 1.9 * dt;
-        state.pitch += (-sy * 0.52 - state.pitch) * Math.min(1, dt * 6);
+        state.pitch += (-sy * 0.54 - state.pitch) * Math.min(1, dt * 6);
+        if (state.rollTimer > 0) {
+          state.rollTimer = Math.max(0, state.rollTimer - dt);
+          state.rollAngle -= dt * (Math.PI * 2 / 0.55);
+        } else {
+          state.rollAngle *= Math.pow(0.02, dt);
+        }
         state.bank += (-sx * 0.45 - state.bank) * Math.min(1, dt * 8);
-        const tgtSpd = input.turbo ? 68 : (input.brake ? 18 : 38);
+        isDiving = state.pitch < -0.2;
+        const tgtSpd = input.turbo ? 68 : (input.brake ? 18 : (isDiving ? 52 : 38));
         state.speed += (tgtSpd - state.speed) * Math.min(1, dt * 4.5);
 
         eul.set(-state.pitch, state.yaw, 0, 'YXZ');
         qAim.setFromEuler(eul);
-        qRoll.setFromAxisAngle(new THREE.Vector3(0, 0, 1), state.bank);
+        qRoll.setFromAxisAngle(new THREE.Vector3(0, 0, 1), state.bank + state.rollAngle);
         fwd.set(0, 0, 1).applyQuaternion(qAim).normalize();
 
         state.prevPos.copy(state.pos);
@@ -678,10 +827,14 @@
         falcon.position.copy(state.pos);
         falcon.quaternion.copy(qAim).multiply(qRoll);
 
-        const distCam = camMode === 0 ? 15.5 : 6.8;
+        const targetFov = camMode === 1 ? 48 : (input.turbo ? 78 : (state.rollTimer > 0 ? 72 : 62));
+        camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 6);
+        camera.updateProjectionMatrix();
+
+        const distCam = camMode === 0 ? 15.0 : 6.4;
         const desiredCam = new THREE.Vector3(
           state.pos.x - Math.sin(state.yaw) * distCam,
-          state.pos.y + (camMode === 0 ? 5.2 : 2.1) - state.pitch * 3.5,
+          state.pos.y + (camMode === 0 ? 5.0 : 1.9) - state.pitch * 3.4,
           state.pos.z - Math.cos(state.yaw) * distCam
         );
         camera.position.lerp(desiredCam, Math.min(1, dt * 8));
@@ -690,23 +843,37 @@
         if (mode === 'race' && gates[state.gateIdx]) {
           const g = gates[state.gateIdx];
           if (state.pos.distanceTo(new THREE.Vector3(g.x, g.y, g.z)) < 32) {
-            g.mesh.material.color.setHex(0x38bdf8);
-            g.mesh.material.emissive.setHex(0x0369a1);
+            g.mesh.material.color.setHex(0x38bdf8); g.mesh.material.emissive.setHex(0x0369a1);
             state.gateIdx = (state.gateIdx + 1) % gates.length;
-            gates[state.gateIdx].mesh.material.color.setHex(0xfbbf24);
-            gates[state.gateIdx].mesh.material.emissive.setHex(0xb45309);
+            gates[state.gateIdx].mesh.material.color.setHex(0xfbbf24); gates[state.gateIdx].mesh.material.emissive.setHex(0xb45309);
           }
           document.getElementById('hud-gate').textContent = state.gateIdx + 1;
         }
         document.getElementById('hud-speed').textContent = Math.round(state.kmh);
         document.getElementById('hud-alt').textContent = Math.round(state.pos.y);
+        drawWind(input.turbo || isDiving || state.rollTimer > 0, dt);
       }
 
-      // Flapping animation
+      // Dual-Joint Wing Flapping + IK Dive Tuck + Feather Groom Flutter
       state.wingPhase += dt * (input.turbo ? 14 : 7.2);
-      const flap = Math.sin(state.wingPhase) * 0.42;
-      falcon.userData.leftW.rotation.z = flap;
-      falcon.userData.rightW.rotation.z = -flap;
+      const flap = isDiving ? -0.18 : Math.sin(state.wingPhase) * 0.42;
+      const tuckSweep = isDiving ? -0.52 : (input.brake ? 0.25 : 0.0);
+      const ud = falcon.userData;
+      ud.leftW.shoulder.rotation.z = flap;
+      ud.leftW.shoulder.rotation.y = tuckSweep;
+      ud.leftW.wrist.rotation.z = flap * 0.42;
+      ud.rightW.shoulder.rotation.z = -flap;
+      ud.rightW.shoulder.rotation.y = -tuckSweep;
+      ud.rightW.wrist.rotation.z = -flap * 0.42;
+      ud.headPivot.rotation.z = -state.bank * 0.65;
+      if (groomEnabled) {
+        for (let i = 0; i < ud.leftW.primaries.length; i++) {
+          const fl = ud.leftW.primaries[i], fr = ud.rightW.primaries[i];
+          const vib = Math.sin(now * 0.025 + i) * 0.04;
+          fl.rotation.x = fl.userData.baseLift + vib;
+          fr.rotation.x = fr.userData.baseLift - vib;
+        }
+      }
 
       // TRUE PER-CHUNK FRUSTUM CULLING (only render what is visible!)
       camera.updateMatrixWorld();

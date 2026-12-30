@@ -163,6 +163,8 @@ dependencies {
     implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
     // Secure encrypted local preferences
     implementation("androidx.security:security-crypto:1.1.0-alpha06")
+    // Hardware-accelerated offline WebGL asset loader
+    implementation("androidx.webkit:webkit:1.12.1")
     // HTTP client for real Firebase Auth & Firestore REST sync
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
 }
