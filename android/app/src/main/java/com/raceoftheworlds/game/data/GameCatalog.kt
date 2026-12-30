@@ -10,6 +10,9 @@ enum class AppLang(val code: String, val label: String, val isRtl: Boolean) {
 data class CityStage(val stageId: Int, val landmarkEn: String, val landmarkAr: String)
 data class CityDef(
     val id: Int,
+    val countryEn: String,
+    val countryAr: String,
+    val countryFlag: String,
     val nameEn: String,
     val nameAr: String,
     val currencyCode: String,
@@ -36,76 +39,73 @@ data class AchievementDef(
     val id: String,
     val titleAr: String,
     val titleEn: String,
-    val tier: String, // Bronze / Silver / Gold / Legend
+    val tier: String,
     val rewardCoins: Int
 )
 
 object GameCatalog {
-    // 10 Iconic World Cities × 3 Real Landmarks = 30 Stages!
+    // Organized strictly by Country -> City -> Combined Real-Life Landmark Zones!
     val cities: List<CityDef> = listOf(
-        CityDef(0, "Barcelona", "برشلونة", "EUR", "€", listOf(
+        // 🇪🇬 Egypt
+        CityDef(2, "Egypt", "مصر", "🇪🇬", "Giza", "الجيزة", "EGP", "ج.م", listOf(
+            CityStage(0, "Giza Plateau (Pyramids + Sphinx + GEM)", "هضبة الجيزة (الأهرامات + أبو الهول + المتحف المصري الكبير)")
+        )),
+        CityDef(3, "Egypt", "مصر", "🇪🇬", "Cairo", "القاهرة", "EGP", "ج.م", listOf(
+            CityStage(0, "Downtown (Cairo Tower + Tahrir)", "وسط البلد (برج القاهرة + التحرير)"),
+            CityStage(1, "Saladin Citadel", "قلعة صلاح الدين")
+        )),
+        CityDef(4, "Egypt", "مصر", "🇪🇬", "Alexandria", "الإسكندرية", "EGP", "ج.م", listOf(
+            CityStage(0, "Corniche (Qaitbay + Bibliotheca)", "الكورنيش (قلعة قايتباي + المكتبة)"),
+            CityStage(1, "Stanley Bridge", "كوبري ستانلي")
+        )),
+        // 🇫🇷 France
+        CityDef(10, "France", "فرنسا", "🇫🇷", "Paris", "باريس", "EUR", "€", listOf(
+            CityStage(0, "Eiffel Tower & Champ de Mars", "برج إيفل")
+        )),
+        // 🇪🇸 Spain
+        CityDef(0, "Spain", "إسبانيا", "🇪🇸", "Barcelona", "برشلونة", "EUR", "€", listOf(
             CityStage(0, "Sagrada Família", "ساغرادا فاميليا"),
-            CityStage(1, "Park Güell", "حديقة غويل"),
-            CityStage(2, "Camp Nou", "كامب نو")
+            CityStage(1, "Park Güell", "حديقة غويل")
         )),
-        CityDef(1, "Madrid", "مدريد", "EUR", "€", listOf(
-            CityStage(0, "Royal Palace", "القصر الملكي"),
-            CityStage(1, "Plaza Mayor", "بلازا مايور"),
-            CityStage(2, "Retiro Park", "حديقة الريتيرو")
+        CityDef(1, "Spain", "إسبانيا", "🇪🇸", "Madrid", "مدريد", "EUR", "€", listOf(
+            CityStage(0, "Royal Palace & Plaza Mayor", "القصر الملكي وبلازا مايور"),
+            CityStage(1, "Retiro Park", "حديقة الريتيرو")
         )),
-        CityDef(2, "Giza", "الجيزة", "EGP", "ج.م", listOf(
-            CityStage(0, "Great Pyramid", "الهرم الأكبر"),
-            CityStage(1, "Great Sphinx", "أبو الهول"),
-            CityStage(2, "Grand Egyptian Museum", "المتحف المصري الكبير")
+        // 🇮🇹 Italy
+        CityDef(6, "Italy", "إيطاليا", "🇮🇹", "Rome", "روما", "EUR", "€", listOf(
+            CityStage(0, "Colosseum & Roman Forum", "الكولوسيوم والمنتدى الروماني"),
+            CityStage(1, "Vatican & Pantheon", "الفاتيكان والبانثيون")
         )),
-        CityDef(3, "Cairo", "القاهرة", "EGP", "ج.م", listOf(
-            CityStage(0, "Cairo Tower", "برج القاهرة"),
-            CityStage(1, "Saladin Citadel", "قلعة صلاح الدين"),
-            CityStage(2, "Tahrir Square", "ميدان التحرير")
+        // 🇺🇸 United States
+        CityDef(5, "USA", "أمريكا", "🇺🇸", "Los Angeles", "لوس أنجلوس", "USD", "$", listOf(
+            CityStage(0, "Hollywood & Griffith Observatory", "هوليوود ومرصد غريفيث"),
+            CityStage(1, "Santa Monica Pier", "رصيف سانتا مونيكا")
         )),
-        CityDef(4, "Alexandria", "الإسكندرية", "EGP", "ج.م", listOf(
-            CityStage(0, "Citadel of Qaitbay", "قلعة قايتباي"),
-            CityStage(1, "Bibliotheca Alexandrina", "مكتبة الإسكندرية"),
-            CityStage(2, "Stanley Bridge", "كوبري ستانلي")
-        )),
-        CityDef(5, "Los Angeles", "لوس أنجلوس", "USD", "$", listOf(
-            CityStage(0, "Hollywood Sign", "لافتة هوليوود"),
-            CityStage(1, "Santa Monica Pier", "رصيف سانتا مونيكا"),
-            CityStage(2, "Griffith Observatory", "مرصد غريفيث")
-        )),
-        CityDef(6, "Rome", "روما", "EUR", "€", listOf(
-            CityStage(0, "Colosseum", "الكولوسيوم"),
-            CityStage(1, "St. Peter's Basilica", "كاتدرائية القديس بطرس"),
-            CityStage(2, "Pantheon", "البانثيون")
-        )),
-        CityDef(7, "Tokyo", "طوكيو", "JPY", "¥", listOf(
-            CityStage(0, "Tokyo Tower", "برج طوكيو"),
-            CityStage(1, "Shibuya Crossing", "تقاطع شيبويا"),
-            CityStage(2, "Senso-ji Temple", "معبد سينسوجي")
-        )),
-        CityDef(8, "Seoul", "سيول", "KRW", "₩", listOf(
-            CityStage(0, "N Seoul Tower", "برج إن سيول"),
-            CityStage(1, "Gyeongbokgung Palace", "قصر غيونغبوكغونغ"),
-            CityStage(2, "Lotte World Tower", "برج لوت وورلد")
-        )),
-        CityDef(9, "San Francisco", "سان فرانسيسكو", "USD", "$", listOf(
+        CityDef(9, "USA", "أمريكا", "🇺🇸", "San Francisco", "سان فرانسيسكو", "USD", "$", listOf(
             CityStage(0, "Golden Gate Bridge", "جسر البوابة الذهبية"),
-            CityStage(1, "Alcatraz Island", "جزيرة الكاتراز"),
-            CityStage(2, "Transamerica Pyramid", "هرم ترانس أمريكا")
+            CityStage(1, "Alcatraz & Waterfront", "جزيرة الكاتراز")
+        )),
+        // 🇯🇵 Japan
+        CityDef(7, "Japan", "اليابان", "🇯🇵", "Tokyo", "طوكيو", "JPY", "¥", listOf(
+            CityStage(0, "Tokyo Tower & Shibuya", "برج طوكيو وشيبويا"),
+            CityStage(1, "Senso-ji Temple", "معبد سينسوجي")
+        )),
+        // 🇰🇷 South Korea
+        CityDef(8, "South Korea", "كوريا الجنوبية", "🇰🇷", "Seoul", "سيول", "KRW", "₩", listOf(
+            CityStage(0, "N Seoul Tower & Palace", "برج إن سيول وقصر غيونغبوكغونغ"),
+            CityStage(1, "Lotte World Tower", "برج لوت وورلد")
         ))
     )
 
-    // 6 Real Bird Species (40–65 coins, also unlockable by beating specific stages!)
     val birds: List<BirdDef> = listOf(
         BirdDef(0, "Peregrine Falcon", "صقر شاهين", 0, 92, 88, "مفتوح افتراضياً", null, null, null),
-        BirdDef(1, "Golden Eagle", "عقاب ذهبي", 50, 95, 76, "اهزم القاهرة م3 على الصعب", 3, 2, 2),
-        BirdDef(2, "Eurasian Sparrowhawk", "باشق أوراسي", 40, 84, 96, "اهزم برشلونة م2 على المتوسط", 0, 1, 1),
-        BirdDef(3, "Common Kestrel", "عوسق شائع", 42, 82, 92, "اهزم الجيزة م2 على السهل", 2, 1, 0),
-        BirdDef(4, "Bald Eagle", "نسر أبيض الرأس", 60, 94, 80, "اهزم سان فرانسيسكو م3 على الصعب", 9, 2, 2),
-        BirdDef(5, "Snowy Owl", "بومة بيضاء", 55, 86, 90, "اهزم طوكيو م3 على الأسطوري", 7, 2, 3)
+        BirdDef(1, "Golden Eagle", "عقاب ذهبي", 50, 95, 76, "اهزم القاهرة (القلعة) على الصعب", 3, 1, 2),
+        BirdDef(2, "Eurasian Sparrowhawk", "باشق أوراسي", 40, 84, 96, "اهزم برشلونة على المتوسط", 0, 0, 1),
+        BirdDef(3, "Common Kestrel", "عوسق شائع", 42, 82, 92, "اهزم هضبة الجيزة على السهل", 2, 0, 0),
+        BirdDef(4, "Bald Eagle", "نسر أبيض الرأس", 60, 94, 80, "اهزم سان فرانسيسكو على الصعب", 9, 0, 2),
+        BirdDef(5, "Snowy Owl", "بومة بيضاء", 55, 86, 90, "اهزم طوكيو على الأسطوري", 7, 0, 3)
     )
 
-    // 10 Hats (varied prices 5–20 coins)
     val hats: List<CosmeticDef> = listOf(
         CosmeticDef(0, "None", "بدون", 0),
         CosmeticDef(1, "Pilot Cap", "كاب الطيار", 6),
@@ -120,7 +120,6 @@ object GameCatalog {
         CosmeticDef(10, "Aviator Helm", "خوذة ملاحة", 14)
     )
 
-    // 5 Animated Wind-Physics Scarfs (varied prices 6–15 coins)
     val scarfs: List<CosmeticDef> = listOf(
         CosmeticDef(0, "None", "بدون", 0),
         CosmeticDef(1, "Crimson Wind", "وشاح قرمزي", 6),
@@ -130,7 +129,6 @@ object GameCatalog {
         CosmeticDef(5, "Midnight Silk", "وشاح ليل حريري", 12)
     )
 
-    // 10 Glasses (varied prices 5–16 coins)
     val glasses: List<CosmeticDef> = listOf(
         CosmeticDef(0, "None", "بدون", 0),
         CosmeticDef(1, "Aviator Black", "نظارة طيار", 6),
